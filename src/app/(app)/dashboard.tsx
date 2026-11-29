@@ -15,6 +15,7 @@ import type { DashboardData, CountItem } from "@/lib/server/dashboard";
 import { fmtDate, relativeDays } from "@/lib/dates";
 import { cn, plural } from "@/lib/utils";
 import { capitalize } from "@/components/app/status";
+import { handledBy } from "@/lib/labels";
 
 const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)", "var(--series-5)", "var(--series-6)"];
 
@@ -66,7 +67,7 @@ const axisTick = { fill: "var(--ink-3)", fontSize: 12 };
 function ColumnChart({ data, xKey, unit }: { data: object[]; xKey: string; unit?: string }) {
   return (
     <ResponsiveContainer width="100%" height={200}>
-      <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -24 }} barCategoryGap="28%">
+      <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -8 }} barCategoryGap="28%">
         <CartesianGrid vertical={false} stroke="var(--grid)" />
         <XAxis dataKey={xKey} tickLine={false} axisLine={{ stroke: "var(--axis)" }} tick={axisTick} interval={0} />
         <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={axisTick} width={40} />
@@ -184,7 +185,7 @@ function CauseList({ days, today, onOpen }: { days: DashboardData["causeList"]; 
                       <button
                         key={h.id}
                         onClick={() => onOpen(h.id)}
-                        title={[h.label, h.customer, h.court].filter(Boolean).join(", ")}
+                        title={[h.label, h.customer, h.court, handledBy(h.zsm, h.rsm)].filter(Boolean).join(", ")}
                         className={cn(
                           "block w-full rounded-lg px-2.5 py-1.5 text-left text-xs leading-tight transition-colors",
                           within ? "bg-ink text-canvas hover:bg-primary-hover" : "bg-surface-3 text-ink hover:bg-line",
@@ -192,6 +193,11 @@ function CauseList({ days, today, onOpen }: { days: DashboardData["causeList"]; 
                       >
                         <span className="block truncate font-semibold">{h.label}</span>
                         {h.customer && <span className="block truncate opacity-75">{h.customer}</span>}
+                        {handledBy(h.zsm, h.rsm) && (
+                          <span className="mt-1 block text-[11px] leading-snug opacity-75">
+                            Handled by: {handledBy(h.zsm, h.rsm)}
+                          </span>
+                        )}
                       </button>
                     ))}
                   </div>
@@ -353,9 +359,10 @@ export function Dashboard() {
                         <span className={cn("block text-xs", soon ? "text-warning" : "text-ink-3")}>{days}</span>
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">
+                        <span className="block text-sm font-medium">
                           {h.label}
                           {h.customer && <span className="font-normal text-ink-2">, {h.customer}</span>}
+                          {h.zsm && <span className="font-normal text-ink-2">, ZSM Name: {h.zsm}</span>}
                         </span>
                         <span className="block truncate text-xs text-ink-3">
                           {[h.court, h.advocate].filter(Boolean).join(", ") || "Court not set"}
@@ -416,7 +423,7 @@ export function Dashboard() {
           <Panel className="space-y-5 p-5">
             <h2 className="text-sm font-semibold">Case mix</h2>
             <SegmentBar label="Status" data={data.statusCounts.map((x) => ({ ...x, name: capitalize(x.name) }))} />
-            <SegmentBar label="Notice type" data={data.byNoticeType} />
+            <SegmentBar label="Open cases" data={[{ name: "Open cases", count: t.open }]} />
           </Panel>
         </div>
       </div>

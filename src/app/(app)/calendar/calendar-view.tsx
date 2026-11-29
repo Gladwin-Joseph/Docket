@@ -20,7 +20,7 @@ import { PageHeader, Panel } from "@/components/app/shell";
 import { CaseSheet } from "@/components/app/case-sheet";
 import { hearingUrgency } from "@/components/app/status";
 import { useCases, useReminders } from "@/lib/client/api";
-import { caseLabelOf } from "@/lib/labels";
+import { caseLabelOf, handledBy } from "@/lib/labels";
 import { isISODate, toISODate, todayISO, fmtDate } from "@/lib/dates";
 import { isClosed } from "@/lib/fields";
 import { WEEK_STARTS_ON } from "@/components/ui/mini-calendar";
@@ -38,6 +38,7 @@ interface CalEvent {
   court: string | null;
   tone: "overdue" | "soon" | "later" | "closed" | "past" | "reminder";
   note?: string;
+  handledBy?: string | null;
 }
 
 const TONE: Record<CalEvent["tone"], string> = {
@@ -49,25 +50,29 @@ const TONE: Record<CalEvent["tone"], string> = {
   reminder: "bg-transparent text-manila-ink border border-dashed border-manila/70 before:bg-manila",
 };
 
-function Chip({ e, onOpen, full }: { e: CalEvent; onOpen: (id: number) => void; full?: boolean }) {
+function Chip({ e, onOpen }: { e: CalEvent; onOpen: (id: number) => void }) {
+  const showDetails = e.kind !== "reminder";
   return (
     <button
       onClick={(ev) => {
         ev.stopPropagation();
         onOpen(e.caseId);
       }}
-      title={`${e.label}${e.customer ? `, ${e.customer}` : ""}${e.note ? ` (${e.note})` : ""}`}
+      title={[e.label, e.customer, e.handledBy ? `Handled by: ${e.handledBy}` : null, e.note].filter(Boolean).join(", ")}
       className={cn(
-        "relative flex w-full items-center gap-1.5 overflow-hidden rounded-md py-1 pl-2.5 pr-1.5 text-left text-xs font-medium transition-[filter] hover:brightness-[0.97]",
+        "relative flex w-full items-start gap-1.5 overflow-hidden rounded-md py-1 pl-2.5 pr-1.5 text-left text-xs font-medium transition-[filter] hover:brightness-[0.97]",
         "before:absolute before:inset-y-1 before:left-1 before:w-[3px] before:rounded-full",
         TONE[e.tone],
       )}
     >
-      {e.kind === "reminder" && <Bell className="size-3 shrink-0" />}
-      {e.kind === "past" && <History className="size-3 shrink-0" />}
-      <span className="truncate pl-0.5">
-        {e.label}
-        {full && e.customer && <span className="font-normal opacity-80">, {e.customer}</span>}
+      {e.kind === "reminder" && <Bell className="mt-px size-3 shrink-0" />}
+      {e.kind === "past" && <History className="mt-px size-3 shrink-0" />}
+      <span className="min-w-0 flex-1 pl-0.5 leading-snug">
+        <span className="block truncate">{e.label}</span>
+        {showDetails && e.customer && <span className="block truncate font-normal opacity-80">{e.customer}</span>}
+        {showDetails && e.handledBy && (
+          <span className="block truncate text-[11px] font-normal opacity-80">Handled by: {e.handledBy}</span>
+        )}
       </span>
     </button>
   );
@@ -90,6 +95,7 @@ export function CalendarView() {
       const closed = isClosed(c.caseStatus);
       if (closed && !showClosed) continue;
       const label = caseLabelOf(c);
+      const handler = handledBy(c.zsmName, c.rsmName);
       if (c.nextHearingDate) {
         const u = hearingUrgency(c.nextHearingDate, c.caseStatus);
         list.push({
@@ -102,6 +108,7 @@ export function CalendarView() {
           court: c.consumerCourtNameArea,
           tone: u === "overdue" ? "overdue" : u === "soon" ? "soon" : u === "closed" ? "closed" : "later",
           note: u === "overdue" ? "date passed, needs update" : (c.hearingStatus ?? undefined),
+          handledBy: handler,
         });
       }
       if (showPast)
@@ -116,6 +123,7 @@ export function CalendarView() {
             court: c.consumerCourtNameArea,
             tone: "past",
             note: "previous hearing",
+            handledBy: handler,
           });
     }
     if (showReminders)
@@ -336,7 +344,7 @@ function MonthGrid({
                         <p className="mb-2 text-sm font-semibold">{format(d, "EEEE, d MMMM")}</p>
                         <div className="space-y-1">
                           {list.map((e) => (
-                            <Chip key={e.id} e={e} onOpen={onOpen} full />
+                            <Chip key={e.id} e={e} onOpen={onOpen} />
                           ))}
                         </div>
                       </PopoverContent>
@@ -398,8 +406,11 @@ function WeekGrid({
                       {e.kind === "past" && <History className="size-3" />}
                       <span className="truncate">{e.label}</span>
                     </span>
-                    {e.customer && <span className="mt-0.5 block truncate text-ink-2">{e.customer}</span>}
-                    {e.court && e.kind !== "reminder" && <span className="mt-0.5 block truncate text-ink-3">{e.court}</span>}
+                    {e.customer && <span className="mt-0.5 block truncate opacity-85">{e.customer}</span>}
+                    {e.kind !== "reminder" && e.handledBy && (
+                      <span className="mt-0.5 block text-[11px] leading-snug opacity-85">Handled by: {e.handledBy}</span>
+                    )}
+                    {e.court && e.kind !== "reminder" && <span className="mt-0.5 block truncate opacity-70">{e.court}</span>}
                     {e.note && <span className="mt-1 block truncate opacity-80">{e.note}</span>}
                   </button>
                 ))}
@@ -475,9 +486,12 @@ function Agenda({
                       )}
                       {e.label}
                     </span>
-                    {e.customer && <span className="text-ink-2">{e.customer}</span>}
-                    {e.court && e.kind !== "reminder" && <span className="text-ink-3">{e.court}</span>}
+                    {e.customer && <span className="opacity-85">{e.customer}</span>}
+                    {e.court && e.kind !== "reminder" && <span className="opacity-70">{e.court}</span>}
                     {e.note && <span className="ml-auto text-xs opacity-80">{e.note}</span>}
+                    {e.kind !== "reminder" && e.handledBy && (
+                      <span className="basis-full text-xs opacity-85">Handled by: {e.handledBy}</span>
+                    )}
                   </button>
                 </li>
               ))}

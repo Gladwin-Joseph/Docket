@@ -49,6 +49,8 @@ export async function getDashboard() {
           label: caseLabel(c),
           customer: c.customerName,
           court: c.consumerCourtNameArea,
+          zsm: c.zsmName,
+          rsm: c.rsmName,
         })),
     };
   });
@@ -65,6 +67,7 @@ export async function getDashboard() {
       date: c.nextHearingDate as string,
       hearingStatus: c.hearingStatus,
       advocate: c.advocateName,
+      zsm: c.zsmName,
     }));
 
   const overdueList = overdue
