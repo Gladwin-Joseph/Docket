@@ -175,11 +175,20 @@ export async function updateCase(id: number, input: Record<string, unknown>): Pr
 export async function deleteCases(ids: number[]): Promise<number> {
   if (!ids.length) return 0;
   const db = await getDb();
-  const rows = await db.select().from(schema.cases).where(inArray(schema.cases.id, ids));
-  await db.delete(schema.cases).where(inArray(schema.cases.id, ids));
-  await db.delete(schema.reminderStates).where(inArray(schema.reminderStates.caseId, ids));
-  for (const r of rows) await log("deleted", null, caseLabel(rowToRecord(r)), "Case deleted");
-  return rows.length;
+  const labels: string[] = [];
+  // Work in chunks, so even deleting the whole register stays fast and within SQLite's limits.
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const rows = await db.select().from(schema.cases).where(inArray(schema.cases.id, chunk));
+    labels.push(...rows.map((r) => caseLabel(rowToRecord(r))));
+    await db.delete(schema.cases).where(inArray(schema.cases.id, chunk));
+    await db.delete(schema.reminderStates).where(inArray(schema.reminderStates.caseId, chunk));
+    // Keep their activity lines, but stop them linking to cases that no longer exist.
+    await db.update(schema.activity).set({ caseId: null }).where(inArray(schema.activity.caseId, chunk));
+  }
+  if (labels.length <= 10) for (const label of labels) await log("deleted", null, label, "Case deleted");
+  else await log("deleted", null, null, `Deleted ${labels.length} cases`);
+  return labels.length;
 }
 
 /**

@@ -230,6 +230,7 @@ export function CasesTable() {
 
   const allVisibleSelected = visible.length > 0 && visible.every((c) => selected.has(c.id));
   const someSelected = visible.some((c) => selected.has(c.id));
+  const allFilteredSelected = filtered.length > 0 && filtered.every((c) => selected.has(c.id));
 
   function toggleSort(key: CaseFieldKey) {
     setSort((s) =>
@@ -238,11 +239,18 @@ export function CasesTable() {
   }
 
   async function deleteIds(ids: number[]) {
-    const label = ids.length === 1 ? "this case" : plural(ids.length, "case");
+    const one = ids.length === 1;
+    const everything = ids.length > 1 && ids.length === all.length;
     const ok = await confirm({
-      title: `Delete ${label}?`,
-      description: "This removes the case, its hearing history and its reminders. Export to Excel first if you want a copy.",
-      confirmLabel: `Delete ${ids.length === 1 ? "case" : plural(ids.length, "case")}`,
+      title: one ? "Delete this case?" : everything ? `Delete all ${ids.length} cases?` : `Delete ${plural(ids.length, "case")}?`,
+      description: everything
+        ? "This permanently removes every case in your register, with its hearing history and reminders. It can't be undone. Download an Excel copy first if you might need them."
+        : one
+          ? "This removes the case, its hearing history and its reminders. Export to Excel first if you want a copy."
+          : "This removes these cases, their hearing history and their reminders. It can't be undone. Export to Excel first if you want a copy.",
+      confirmLabel: one ? "Delete case" : everything ? `Delete all ${ids.length} cases` : `Delete ${plural(ids.length, "case")}`,
+      // Big deletes need the word typed, so they can't happen with one stray click.
+      confirmText: ids.length >= 10 ? "DELETE" : undefined,
       danger: true,
     });
     if (!ok) return;
@@ -441,8 +449,21 @@ export function CasesTable() {
 
         {/* Bulk actions */}
         {selected.size > 0 && (
-          <div className="flex items-center gap-3 border-b border-line bg-manila-soft/50 px-4 py-2 text-sm">
-            <span className="font-medium">{plural(selected.size, "case")} selected</span>
+          <div className="flex flex-wrap items-center gap-3 border-b border-line bg-manila-soft/50 px-4 py-2 text-sm">
+            <span className="font-medium">
+              {selected.size > 1 && selected.size === all.length
+                ? `All ${all.length} cases selected`
+                : `${plural(selected.size, "case")} selected`}
+            </span>
+            {!allFilteredSelected && (
+              <button
+                onClick={() => setSelected(new Set(filtered.map((c) => c.id)))}
+                className="text-[13px] font-semibold text-pending hover:underline"
+              >
+                Select all {filtered.length}
+                {filtered.length < all.length ? " matching" : ""} cases
+              </button>
+            )}
             <Button size="sm" variant="secondary" onClick={() => exportRows([...selected])}>
               <Download /> Export
             </Button>
